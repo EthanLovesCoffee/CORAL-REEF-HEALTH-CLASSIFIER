@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coral Reef Health Classifier</title>
+<style>
+  :root {
+    --bg: #eef6f8; --card: #ffffff; --text: #0f2a33; --muted: #5a7480; --line: #d5e4e9;
+    --brand: #0e7c8c; --brand-2: #3cc3c8; --soft: #e6f1f3;
+    --healthy: #2f9e5b; --bleached: #e0a800; --dead: #7a6a5d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #08171c; --card: #0f2229; --text: #e5f1f4; --muted: #8fb0ba; --line: #1d3a44;
+            --brand: #3cc3c8; --brand-2: #0e7c8c; --soft: #14303a;
+            --healthy: #4cc27b; --bleached: #f0c13a; --dead: #a8978a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 40px 20px 36px; text-align: center; color: #fff;
+           background: linear-gradient(135deg, #0b5f6b, #1da7b5 60%, #3cc3c8); }
+  header h1 { margin: 0 0 8px; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+  header p { margin: 0 auto; max-width: 680px; opacity: .95; line-height: 1.5; }
+  main { max-width: 1100px; margin: -22px auto 40px; padding: 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px; box-shadow: 0 6px 24px rgba(0,0,0,.07); }
+  .card h2 { margin: 0 0 14px; font-size: 1.05rem; }
+  #drop { border: 2px dashed var(--brand); border-radius: 14px; min-height: 170px; display: flex; align-items: center; justify-content: center;
+          text-align: center; cursor: pointer; padding: 16px; color: var(--muted); transition: background .2s; }
+  #drop.over { background: var(--soft); }
+  #drop .big { font-size: 2.2rem; display: block; margin-bottom: 6px; }
+  button { margin-top: 14px; width: 100%; padding: 12px; border: 0; border-radius: 12px; background: var(--brand); color: #04222a;
+           font-size: 1rem; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .link { background: none; color: var(--muted); font-weight: 500; font-size: .88rem; margin-top: 8px; padding: 6px; text-decoration: underline; }
+  #count { margin-top: 12px; color: var(--muted); font-size: .92rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 16px; max-height: 460px; overflow-y: auto; padding-right: 4px; }
+  .tile { position: relative; border-radius: 10px; overflow: hidden; background: var(--soft); border: 3px solid transparent; }
+  .tile img { width: 100%; height: 92px; object-fit: cover; display: block; }
+  .tile .cap { font-size: .72rem; padding: 4px 6px; line-height: 1.25; color: var(--text); }
+  .tile.healthy { border-color: var(--healthy); } .tile.bleached { border-color: var(--bleached); } .tile.dead { border-color: var(--dead); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .healthy .dot { background: var(--healthy); } .bleached .dot { background: var(--bleached); } .dead .dot { background: var(--dead); }
+  #score { text-align: center; padding: 18px; border-radius: 14px; background: var(--soft); }
+  #score .num { font-size: 3.4rem; font-weight: 800; line-height: 1; }
+  #score .lbl { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  #score .badge { display: inline-block; margin-top: 10px; padding: 5px 14px; border-radius: 999px; font-weight: 700; font-size: .95rem; color: #fff; }
+  .b-Good { background: var(--healthy); } .b-Fair { background: #c98f00; } .b-Poor { background: #b4452f; }
+  .stack { display: flex; height: 24px; border-radius: 12px; overflow: hidden; margin-top: 22px; background: var(--soft); }
+  .stack span { display: block; height: 100%; transition: width .5s; }
+  .legend { margin-top: 14px; display: grid; gap: 8px; }
+  .legend div { display: flex; justify-content: space-between; font-size: .95rem; }
+  .legend .dot { margin-right: 8px; }
+  .note { margin-top: 18px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+  .err { color: #c0392b; margin-top: 12px; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 16px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#129725; Coral Reef Health Classifier</h1>
+  <p>Upload the photos from one underwater transect. Each image is classified, then combined into a single reef-health summary.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Upload transect images</h2>
+    <div id="drop"><div><span class="big">&#128247;</span>Click to choose images (you can select many)<br>or drag and drop them here</div></div>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+    <div id="count">No images selected.</div>
+    <button id="go" disabled>Analyse transect</button>
+    <button id="clear" class="link" type="button">Clear images</button>
+    <div id="err" class="err"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Transect summary</h2>
+    <div id="score"><div class="num">--</div><div class="lbl">Reef Health Index (0 to 100)</div></div>
+    <div class="stack" id="stack"></div>
+    <div class="legend" id="legend"></div>
+    <div class="note">Reef Health Index: healthy images count 100 points, bleached 50, dead / algae-covered 0, averaged over all images. Good is 70 or above, Fair 40 to 69, Poor below 40. These thresholds are illustrative.</div>
+  </section>
+</main>
+
+<footer>Prototype ResNet18 model trained on {{ n_classes }} classes. Results depend on image quality and similarity to the training photos.</footer>
+
+<script>
+  const drop = document.getElementById('drop'), fileInput = document.getElementById('file');
+  const go = document.getElementById('go'), clearBtn = document.getElementById('clear');
+  const grid = document.getElementById('grid'), countEl = document.getElementById('count'), errEl = document.getElementById('err');
+  const score = document.getElementById('score'), stack = document.getElementById('stack'), legend = document.getElementById('legend');
+  let files = [], urls = [];
+
+  const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const kind = key => key.indexOf('health') >= 0 ? 'healthy' : (key.indexOf('bleach') >= 0 ? 'bleached' : 'dead');
+  const pct = v => v.toFixed(1) + '%';
+
+  function showTiles(results) {
+    grid.innerHTML = '';
+    files.forEach((f, i) => {
+      const r = results ? results[i] : null;
+      const t = document.createElement('div');
+      t.className = 'tile' + (r && r.label ? ' ' + kind(r.label) : '');
+      let cap = esc(f.name);
+      if (r && r.error) cap = esc(r.error);
+      if (r && r.label) cap = '<span class="dot"></span>' + esc(window.DISP[r.label] || r.label) + ' ' + Math.round(r.conf * 100) + '%';
+      t.innerHTML = '<img alt="" src="' + urls[i] + '"><div class="cap">' + cap + '</div>';
+      grid.appendChild(t);
+    });
+  }
+
+  function addFiles(list) {
+    for (const f of list) if (f.type.indexOf('image/') === 0) { files.push(f); urls.push(URL.createObjectURL(f)); }
+    countEl.textContent = files.length + ' image' + (files.length === 1 ? '' : 's') + ' selected.';
+    go.disabled = files.length === 0; errEl.textContent = ''; showTiles(null);
+  }
+  function reset() {
+    files = []; urls = []; grid.innerHTML = ''; go.disabled = true; countEl.textContent = 'No images selected.';
+    score.innerHTML = '<div class="num">--</div><div class="lbl">Reef Health Index (0 to 100)</div>';
+    stack.innerHTML = ''; legend.innerHTML = ''; errEl.textContent = ''; fileInput.value = '';
+  }
+
+  drop.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => addFiles(e.target.files));
+  clearBtn.addEventListener('click', reset);
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+
+  go.addEventListener('click', async () => {
+    if (!files.length) return;
+    go.disabled = true; go.textContent = 'Analysing...'; errEl.textContent = '';
+    const fd = new FormData(); files.forEach(f => fd.append('images', f));
+    try {
+      const res = await fetch('/analyze', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+      window.DISP = {}; data.classes.forEach(c => window.DISP[c.key] = c.display);
+      showTiles(data.results);
+      const s = data.summary;
+      score.innerHTML = '<div class="num">' + Math.round(s.index) + '</div><div class="lbl">Reef Health Index (0 to 100)</div>' +
+        '<span class="badge b-' + s.status + '">' + s.status + '</span>';
+      stack.innerHTML = data.classes.map(c => '<span class="' + kind(c.key) + '" style="width:' + s.percent[c.key] + '%;background:var(--' + (kind(c.key) === 'dead' ? 'dead' : kind(c.key)) + ')"></span>').join('');
+      legend.innerHTML = data.classes.map(c => '<div class="' + kind(c.key) + '"><span><span class="dot"></span>' + esc(c.display) +
+        '</span><b>' + pct(s.percent[c.key]) + ' (' + s.counts[c.key] + ' of ' + s.n + ')</b></div>').join('');
+      if (data.skipped) errEl.textContent = data.skipped + ' file(s) could not be read as images.';
+    } catch (err) { errEl.textContent = err.message; }
+    go.textContent = 'Analyse transect'; go.disabled = false;
+  });
+</script>
+</body>
+</html>
